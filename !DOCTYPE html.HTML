@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>RSS TOLL SIMULATOR</title>
+</head>
+<body style="margin:0; padding:0; background:#1a1a2e; color:#fff; font-family:Arial;">
+
+<div style="text-align:center; padding:30px; background:#0f3460;">
+<h1 style="font-size:4em; color:#00d4ff; margin:0;">RSS TOLL SYSTEM</h1>
+<p style="font-size:1.5em;">Advanced Free-Flow Tolling Simulator</p>
+</div>
+
+<div style="text-align:center; padding:20px;">
+<button onclick="startSystem()" style="font-size:1.8em; padding:25px 50px; background:#00ff88; color:#000; border:none; border-radius:10px; margin:10px; cursor:pointer; font-weight:bold;">START</button>
+<button onclick="stopSystem()" style="font-size:1.8em; padding:25px 50px; background:#ff4444; color:#fff; border:none; border-radius:10px; margin:10px; cursor:pointer; font-weight:bold;">STOP</button>
+<button onclick="addCar()" style="font-size:1.8em; padding:25px 50px; background:#00aaff; color:#fff; border:none; border-radius:10px; margin:10px; cursor:pointer; font-weight:bold;">ADD CAR</button>
+</div>
+
+<div style="text-align:center;">
+<canvas id="mainCanvas" width="1400" height="600" style="border:5px solid #00ff88; background:#000; display:block; margin:0 auto;"></canvas>
+</div>
+
+<div style="display:flex; justify-content:space-around; padding:30px; max-width:1400px; margin:0 auto;">
+<div style="text-align:center; background:#16213e; padding:20px; border-radius:10px; min-width:200px;">
+<div style="font-size:1.2em; color:#aaa;">TOTAL</div>
+<div id="statTotal" style="font-size:3em; color:#00ff88; font-weight:bold;">0</div>
+</div>
+<div style="text-align:center; background:#16213e; padding:20px; border-radius:10px; min-width:200px;">
+<div style="font-size:1.2em; color:#aaa;">SUCCESS</div>
+<div id="statSuccess" style="font-size:3em; color:#00ff88; font-weight:bold;">0</div>
+</div>
+<div style="text-align:center; background:#16213e; padding:20px; border-radius:10px; min-width:200px;">
+<div style="font-size:1.2em; color:#aaa;">FAILED</div>
+<div id="statFail" style="font-size:3em; color:#ff4444; font-weight:bold;">0</div>
+</div>
+<div style="text-align:center; background:#16213e; padding:20px; border-radius:10px; min-width:200px;">
+<div style="font-size:1.2em; color:#aaa;">ACTIVE</div>
+<div id="statActive" style="font-size:3em; color:#00aaff; font-weight:bold;">0</div>
+</div>
+</div>
+
+<div style="max-width:1400px; margin:20px auto; padding:20px; background:#16213e; border-radius:10px;">
+<h2 style="color:#00ff88;">SYSTEM LOG</h2>
+<div id="logBox" style="background:#000; padding:15px; border-radius:10px; height:250px; overflow-y:auto; font-family:monospace;"></div>
+</div>
+
+<script>
+var canvas = document.getElementById('mainCanvas');
+var ctx = canvas.getContext('2d');
+var isActive = false;
+var vehicles = [];
+var nextId = 1;
+var statsTotal = 0;
+var statsSuccess = 0;
+var statsFail = 0;
+
+function Vehicle() {
+    this.id = nextId++;
+    this.x = -120;
+    this.y = 220 + Math.floor(Math.random() * 3) * 120;
+    this.speed = 3;
+    this.w = 100;
+    this.h = 50;
+    this.color = ['#ff0','#f0f','#0ff','#f00','#0f0','#00f'][Math.floor(Math.random()*6)];
+    this.hasTag = Math.random() > 0.25;
+    this.plate = 'V' + this.id;
+    this.stage = 0;
+    this.finished = false;
+}
+
+function renderRoad() {
+    ctx.fillStyle = '#2a2a3e';
+    ctx.fillRect(0, 200, 1400, 360);
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([30, 20]);
+    ctx.beginPath();
+    ctx.moveTo(0, 320);
+    ctx.lineTo(1400, 320);
+    ctx.moveTo(0, 440);
+    ctx.lineTo(1400, 440);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    renderZone(300, 450, 'TAG ZONE', '#0f0');
+    renderZone(600, 750, 'VDC ZONE', '#00f');
+    renderZone(900, 1050, 'VR ZONE', '#ff0');
+    renderBox(375, 150, 'TRX', '#0f0');
+    renderBox(675, 150, 'VDC', '#00f');
+    renderBox(975, 150, 'VR', '#ff0');
+}
+
+function renderZone(x1, x2, txt, col) {
+    ctx.fillStyle = col + '33';
+    ctx.fillRect(x1, 200, x2-x1, 360);
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([10, 5]);
+    ctx.strokeRect(x1, 200, x2-x1, 360);
+    ctx.setLineDash([]);
+    ctx.fillStyle = col;
+    ctx.font = 'bold 24px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText(txt, (x1+x2)/2, 180);
+}
+
+function renderBox(x, y, txt, col) {
+    ctx.fillStyle = '#333';
+    ctx.fillRect(x-35, y, 70, 45);
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x-35, y, 70, 45);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 18px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText(txt, x, y+28);
+}
+
+function renderVehicle(v) {
+    ctx.fillStyle = v.color;
+    ctx.fillRect(v.x, v.y, v.w, v.h);
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.fillRect(v.x+10, v.y+10, 25, 20);
+    ctx.fillRect(v.x+v.w-35, v.y+10, 25, 20);
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.arc(v.x+20, v.y+v.h, 10, 0, 6.28);
+    ctx.arc(v.x+v.w-20, v.y+v.h, 10, 0, 6.28);
+    ctx.fill();
+    if(v.hasTag) {
+        ctx.fillStyle = '#0f0';
+        ctx.fillRect(v.x+v.w/2-12, v.y-12, 24, 10);
+        ctx.fillStyle = '#000';
+        ctx.font = 'bold 8px Arial';
+        ctx.fillText('TAG', v.x+v.w/2, v.y-4);
+    }
+    if(v.stage > 0 && v.stage < 4) {
+        ctx.strokeStyle = '#ff0';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(v.x-8, v.y-15, v.w+16, v.h+30);
+    }
+}
+
+function updateVehicle(v) {
+    v.x += v.speed;
+    if(v.x > 300 && v.x < 450 && v.stage === 0) {
+        v.stage = 1;
+        writeLog('TAG: ' + v.plate + ' - ' + (v.hasTag ? 'VALID' : 'NO TAG'), v.hasTag ? '#0f0' : '#ff0');
+    }
+    else if(v.x > 600 && v.x < 750 && v.stage === 1) {
+        v.stage = 2;
+        writeLog('VDC: Detected ' + v.plate, '#00f');
+    }
+    else if(v.x > 900 && v.x < 1050 && v.stage === 2) {
+        v.stage = 3;
+        writeLog('VR: Captured ' + v.plate, '#ff0');
+    }
+    else if(v.x > 1200 && v.stage === 3 && !v.finished) {
+        v.stage = 4;
+        v.finished = true;
+        statsTotal++;
+        if(v.hasTag) {
+            statsSuccess++;
+            writeLog('SUCCESS: ' + v.plate, '#0f0');
+        } else {
+            statsFail++;
+            writeLog('FAILED: ' + v.plate, '#f00');
+        }
+        refreshStats();
+    }
+}
+
+function mainLoop() {
+    if(!isActive) return;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, 1400, 600);
+    renderRoad();
+    vehicles = vehicles.filter(function(v) { return v.x < 1450; });
+    for(var i=0; i<vehicles.length; i++) {
+        updateVehicle(vehicles[i]);
+        renderVehicle(vehicles[i]);
+    }
+    document.getElementById('statActive').textContent = vehicles.length;
+    requestAnimationFrame(mainLoop);
+}
+
+function startSystem() {
+    if(!isActive) {
+        isActive = true;
+        writeLog('SYSTEM STARTED', '#0f0');
+        mainLoop();
+        setInterval(function() {
+            if(isActive && vehicles.length < 8 && Math.random() > 0.5) {
+                addCar();
+            }
+        }, 2500);
+    }
+}
+
+function stopSystem() {
+    isActive = false;
+    writeLog('SYSTEM STOPPED', '#f00');
+}
+
+function addCar() {
+    var v = new Vehicle();
+    vehicles.push(v);
+    writeLog('NEW: ' + v.plate + ' entering', '#0af');
+}
+
+function refreshStats() {
+    document.getElementById('statTotal').textContent = statsTotal;
+    document.getElementById('statSuccess').textContent = statsSuccess;
+    document.getElementById('statFail').textContent = statsFail;
+}
+
+function writeLog(msg, col) {
+    var box = document.getElementById('logBox');
+    var time = new Date().toLocaleTimeString();
+    var entry = document.createElement('div');
+    entry.style.padding = '8px';
+    entry.style.marginBottom = '5px';
+    entry.style.borderLeft = '4px solid ' + col;
+    entry.style.backgroundColor = 'rgba(255,255,255,0.05)';
+    entry.style.borderRadius = '5px';
+    entry.style.color = col;
+    entry.textContent = '[' + time + '] ' + msg;
+    box.insertBefore(entry, box.firstChild);
+    while(box.children.length > 40) {
+        box.removeChild(box.lastChild);
+    }
+}
+
+ctx.fillStyle = '#000';
+ctx.fillRect(0, 0, 1400, 600);
+renderRoad();
+ctx.fillStyle = '#0f0';
+ctx.font = 'bold 48px Arial';
+ctx.textAlign = 'center';
+ctx.fillText('CLICK START BUTTON', 700, 300);
+writeLog('System ready - Click START', '#0f0');
+</script>
+</body>
+</html>
